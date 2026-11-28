@@ -37,17 +37,12 @@
     return String(text || '').replace(/\u0000/g, '').replace(/\r\n?/g, '\n').replace(/[\t\u00a0]+/g, ' ').replace(/\n{4,}/g, '\n\n\n').trim();
   }
 
-  // Keep known proper names intact: machine translation often treats character names as ordinary words.
-  // Versioned job IDs below ensure old cached translations are not reused after this behavior changes.
+  // Protect only actual personal and place names. Descriptive character labels
+  // such as "толстый" and "тонкий" must be translated into the target language.
   const PROTECTED_NAMES = [
     'Антон Павлович Чехов', 'Антон Чехов', 'Чехов', 'Порфирий', 'Михаил',
     'Миша', 'Луиза', 'Ванзенбах', 'Натанаэль', 'Натанаил', 'Нафаня',
-    'Герострат', 'Эфиальт', 'Николаевская', 'Станислав',
-    // In this story these are character labels, not the surname Толстой.
-    'Толстого', 'Толстому', 'Толстым', 'Толстом', 'Толстый', 'Толстая',
-    'Толстое', 'Толстые', 'Толстых', 'Толстыми',
-    'Тонкого', 'Тонкому', 'Тонким', 'Тонком', 'Тонкий', 'Тонкая',
-    'Тонкой', 'Тонкую', 'Тонкие', 'Тонких', 'Тонкими'
+    'Герострат', 'Эфиальт', 'Николаевская', 'Станислав'
   ];
 
   function protectProperNames(text) {
@@ -138,9 +133,23 @@
     });
   }
 
-  function makeJobId(file, source, target) {
-    // Resume is offered for the same filename, size, modification time and language pair.
-    return [file.name, file.size, file.lastModified, source, target, 'sentence-boundaries-v4'].join('|');
+  async function makeJobId(file, text, source, target) {
+    // Include the actual extracted text so a different book with the same filename,
+    // size and timestamp can never reuse another book's saved translation.
+    let fingerprint;
+    try {
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+      fingerprint = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+    } catch (error) {
+      // Small deterministic fallback for browsers without Web Crypto.
+      let hash = 2166136261;
+      for (let i = 0; i < text.length; i++) {
+        hash ^= text.charCodeAt(i);
+        hash = Math.imul(hash, 16777619);
+      }
+      fingerprint = (hash >>> 0).toString(16);
+    }
+    return [file.name, file.size, file.lastModified, source, target, fingerprint, 'content-hash-v5'].join('|');
   }
 
   async function readBook(file) {
@@ -295,11 +304,11 @@
     try {
       const source = $('sourceLang').value;
       const target = $('targetLang').value;
-      const jobId = makeJobId(selectedFile, source, target);
       db = await openTranslationDB();
       const book = await readBook(selectedFile);
       const text = cleanText(book.text);
       if (!text) throw new Error('Не удалось извлечь текст из выбранной книги.');
+      const jobId = await makeJobId(selectedFile, text, source, target);
       const parts = makeTranslationParts(text);
       const translatable = parts.filter(part => typeof part === 'object');
       const total = translatable.length;
