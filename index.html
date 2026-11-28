@@ -31,7 +31,7 @@ button{border:0;border-radius:12px;padding:12px 18px;background:var(--book-accen
 <header class="hero">
 <div class="toplinks"><a href="book.html">Открыть читалку</a><a href="text-tools.html">Инструменты для текста</a><a href="account.html">Личный кабинет</a></div>
 <h1>Mirror Info — переводчик книг</h1>
-<p>Загрузите книгу, выберите языки и получите перевод. Поддерживаются PDF, EPUB, DOCX, FB2, TXT и Markdown. Большие тексты переводятся небольшими частями.</p>
+<p>Загрузите книгу, выберите языки и получите перевод. Поддерживаются PDF, EPUB, DOCX, FB2, TXT и Markdown. Большие тексты переводятся небольшими частями; готовые фрагменты сохраняются, поэтому после сбоя можно продолжить.</p>
 </header>
 <main>
 <section class="card">
@@ -49,7 +49,7 @@ button{border:0;border-radius:12px;padding:12px 18px;background:var(--book-accen
 <div class="meta"><span id="progressLabel">Подготовка…</span> · <span id="progressPercent">0%</span></div>
 </div>
 <p id="status" class="meta status" aria-live="polite">Сначала выберите файл.</p>
-<p class="notice">Важно: сейчас используется открытый веб-интерфейс Google Translate без ключа. Он может ограничивать частые запросы; для гарантированной обработки очень больших книг потребуется официальный API и серверная настройка. PDF-сканы без текстового слоя требуют OCR. На этом этапе результат скачивается как TXT — исходная вёрстка PDF/EPUB/DOCX не сохраняется.</p>
+<p class="notice">Важно: сейчас используется открытый веб-интерфейс Google Translate без ключа. Он может ограничивать частые запросы. Переведённые фрагменты сохраняются в браузере, поэтому после ошибки можно выбрать тот же файл и продолжить. Это не гарантирует скорость или доступность Google для очень больших книг. PDF-сканы без текстового слоя требуют OCR. На этом этапе результат скачивается как TXT — исходная вёрстка PDF/EPUB/DOCX не сохраняется.</p>
 </section>
 <section class="card" id="resultCard" hidden>
 <div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Перевод готов</h2><button id="downloadBtn">Скачать перевод .txt</button></div>
