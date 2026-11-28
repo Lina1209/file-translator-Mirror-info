@@ -1,105 +1,67 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ru">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Mirror Info | File Translator</title>
-    <meta
-      name="description"
-      content="Mirror Info File Translator — processing, mirroring, and export of text files."
-    />
-    <link rel="stylesheet" href="styles.css" />
-  </head>
-  <body>
-    <div class="app-shell">
-      <header class="topbar">
-        <div class="brand-wrap">
-          <span class="brand-mark">MI</span>
-          <div>
-            <p class="eyebrow">Mirror Info</p>
-            <h1>File Translator</h1>
-          </div>
-        </div>
-
-        <div class="header-actions">
-          <button id="copyBtn" class="secondary-btn" type="button">Копировать</button>
-          <button id="resetBtn" class="ghost-btn" type="button">Сброс</button>
-        </div>
-      </header>
-
-      <main class="layout">
-        <section class="panel input-panel">
-          <div class="panel-head">
-            <h2>Исходный текст</h2>
-            <label class="upload-field" for="fileInput">
-              <span>Загрузить файл</span>
-              <input id="fileInput" type="file" accept=".txt,.md,.json,.csv,.html,.xml,.js,.css" />
-            </label>
-          </div>
-
-          <textarea id="sourceText" placeholder="Введите текст или загрузите файл..." spellcheck="false"></textarea>
-
-          <div class="toolbar">
-            <button data-action="mirror" class="primary-btn" type="button">Зеркально</button>
-            <button data-action="reverseWords" type="button">Слова наоборот</button>
-            <button data-action="upper" type="button">Верхний регистр</button>
-            <button data-action="lower" type="button">Нижний регистр</button>
-            <button data-action="title" type="button">Title Case</button>
-            <button data-action="trim" type="button">Без пробелов</button>
-            <button data-action="sort" type="button">Сортировать строки</button>
-            <button data-action="unique" type="button">Убрать дубликаты</button>
-          </div>
-        </section>
-
-        <aside class="panel info-panel">
-          <div class="info-head">
-            <h2>Информация</h2>
-            <span id="statusPill" class="status-pill">Готово</span>
-          </div>
-
-          <div class="stats-grid">
-            <div class="stat-card">
-              <span>Файл</span>
-              <strong id="fileName">—</strong>
-            </div>
-            <div class="stat-card">
-              <span>Тип</span>
-              <strong id="mimeType">—</strong>
-            </div>
-            <div class="stat-card">
-              <span>Размер</span>
-              <strong id="fileSize">—</strong>
-            </div>
-            <div class="stat-card">
-              <span>Расширение</span>
-              <strong id="fileExt">—</strong>
-            </div>
-            <div class="stat-card">
-              <span>Символы</span>
-              <strong id="charCount">0</strong>
-            </div>
-            <div class="stat-card">
-              <span>Слова</span>
-              <strong id="wordCount">0</strong>
-            </div>
-            <div class="stat-card wide">
-              <span>Строки</span>
-              <strong id="lineCount">0</strong>
-            </div>
-          </div>
-
-          <div class="output-box">
-            <label for="outputText">Результат</label>
-            <textarea id="outputText" placeholder="Результат появится здесь..." spellcheck="false"></textarea>
-          </div>
-
-          <div class="footer-actions">
-            <button id="downloadBtn" class="primary-btn" type="button">Скачать .txt</button>
-          </div>
-        </aside>
-      </main>
-    </div>
-
-    <script src="app.js"></script>
-  </body>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#8ba888">
+<title>Mirror Info — переводчик книг</title>
+<link rel="stylesheet" href="style.css">
+<link rel="manifest" href="manifest.json">
+<style>
+:root{--book-bg:#f5f3ed;--book-card:#fffdf8;--book-text:#29332d;--book-muted:#6d786f;--book-accent:#718f72}
+body{margin:0;background:var(--book-bg);color:var(--book-text);font-family:Inter,system-ui,sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:28px 18px 60px}
+.hero{padding:24px 0 18px}.hero h1{font-size:clamp(28px,5vw,42px);margin:0 0 8px}.hero p{color:var(--book-muted);max-width:700px;line-height:1.6}
+.card{background:var(--book-card);border:1px solid #e4e4da;border-radius:20px;padding:22px;margin:16px 0;box-shadow:0 8px 28px #2733260a}
+.drop{display:block;border:2px dashed #a7b8a4;border-radius:16px;padding:28px;text-align:center;background:#f5f8f2;cursor:pointer}
+.drop strong{display:block;font-size:18px;margin-bottom:6px}.drop small{color:var(--book-muted)}
+.drop input{display:none}
+.row{display:flex;gap:14px;flex-wrap:wrap;align-items:end}.field{flex:1;min-width:180px}.field label{display:block;font-size:13px;color:var(--book-muted);margin:0 0 7px}.field select{width:100%;padding:12px;border:1px solid #dce2d9;border-radius:10px;background:white;color:#253127}
+button{border:0;border-radius:12px;padding:12px 18px;background:var(--book-accent);color:white;font-weight:650;cursor:pointer}button:disabled{opacity:.5;cursor:not-allowed}.secondary{background:#e9efe6;color:#344b37}
+#translateBtn{min-width:190px}.meta{font-size:13px;color:var(--book-muted);margin-top:12px;overflow-wrap:anywhere}
+.progress{height:10px;border-radius:20px;background:#e8ece5;overflow:hidden;margin:12px 0}.progress>div{height:100%;width:0;background:#789779;transition:width .2s}
+#resultText{white-space:pre-wrap;max-height:420px;overflow:auto;line-height:1.65;background:#fafbf8;border:1px solid #e5e9e2;border-radius:12px;padding:16px;font-family:Georgia,serif}
+.notice{font-size:13px;color:#6d786f;line-height:1.5}.error{color:#a33b35}.status{font-weight:650}
+.toplinks{display:flex;gap:12px;flex-wrap:wrap}.toplinks a{color:#526f54}
+@media(max-width:600px){.wrap{padding:16px 12px 40px}.card{padding:16px}.drop{padding:22px 12px}#translateBtn{width:100%}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="hero">
+<div class="toplinks"><a href="book.html">Открыть читалку</a><a href="text-tools.html">Инструменты для текста</a><a href="account.html">Личный кабинет</a></div>
+<h1>Mirror Info — переводчик книг</h1>
+<p>Загрузите книгу, выберите языки и получите перевод. Поддерживаются PDF, EPUB, DOCX, FB2, TXT и Markdown. Большие тексты переводятся небольшими частями.</p>
+</header>
+<main>
+<section class="card">
+<label class="drop" for="bookFile"><strong>Выберите книгу или перетащите файл сюда</strong><small>PDF · EPUB · DOCX · FB2 · TXT · MD · до 100 МБ на файл</small><input id="bookFile" type="file" accept=".pdf,.epub,.docx,.fb2,.txt,.md"></label>
+<div id="fileMeta" class="meta">Файл ещё не выбран</div>
+</section>
+<section class="card">
+<div class="row">
+<div class="field"><label for="sourceLang">Язык оригинала</label><select id="sourceLang"><option value="auto">Определить автоматически</option><option value="en">Английский</option><option value="de">Немецкий</option><option value="fr">Французский</option><option value="es">Испанский</option><option value="it">Итальянский</option><option value="tr">Турецкий</option><option value="zh-CN">Китайский</option><option value="ja">Японский</option><option value="ko">Корейский</option><option value="pl">Польский</option><option value="uk">Украинский</option><option value="ru">Русский</option></select></div>
+<div class="field"><label for="targetLang">Перевести на</label><select id="targetLang"><option value="ru" selected>Русский</option><option value="en">Английский</option><option value="kk">Казахский</option><option value="de">Немецкий</option><option value="fr">Французский</option><option value="es">Испанский</option><option value="tr">Турецкий</option><option value="uk">Украинский</option></select></div>
+<button id="translateBtn" disabled>Перевести книгу</button>
+</div>
+<div id="progressArea" hidden>
+<div class="progress"><div id="progressBar"></div></div>
+<div class="meta"><span id="progressLabel">Подготовка…</span> · <span id="progressPercent">0%</span></div>
+</div>
+<p id="status" class="meta status" aria-live="polite">Сначала выберите файл.</p>
+<p class="notice">Важно: сейчас используется открытый веб-интерфейс Google Translate без ключа. Он может ограничивать частые запросы; для гарантированной обработки очень больших книг потребуется официальный API и серверная настройка. PDF-сканы без текстового слоя требуют OCR. На этом этапе результат скачивается как TXT — исходная вёрстка PDF/EPUB/DOCX не сохраняется.</p>
+</section>
+<section class="card" id="resultCard" hidden>
+<div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Перевод готов</h2><button id="downloadBtn">Скачать перевод .txt</button></div>
+<div id="resultMeta" class="meta"></div>
+<pre id="resultText"></pre>
+</section>
+</main>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="api.js"></script>
+<script src="translator.js"></script>
+</body>
 </html>
