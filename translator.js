@@ -42,30 +42,29 @@
   const PROTECTED_NAMES = [
     'Антон Павлович Чехов', 'Антон Чехов', 'Чехов', 'Порфирий', 'Михаил',
     'Миша', 'Луиза', 'Ванзенбах', 'Натанаэль', 'Натанаил', 'Нафаня',
-    'Герострат', 'Эфиальт', 'Николаевская', 'Станислав'
+    'Герострат', 'Эфиальт', 'Николаевская', 'Станислав',
+    // In this story these are character labels, not the surname Толстой.
+    'Толстого', 'Толстому', 'Толстым', 'Толстом', 'Толстый', 'Толстая',
+    'Толстое', 'Толстые', 'Толстых', 'Толстыми',
+    'Тонкого', 'Тонкому', 'Тонким', 'Тонком', 'Тонкий', 'Тонкая',
+    'Тонкой', 'Тонкую', 'Тонкие', 'Тонких', 'Тонкими'
   ];
 
   function protectProperNames(text) {
     const replacements = [];
-    let protectedText = text;
-    PROTECTED_NAMES.forEach((name, index) => {
-      const token = 'ZXQNAME' + String(index).padStart(3, '0') + 'QXZ';
-      const escaped = name;
-      const pattern = new RegExp('(^|[^\\p{L}\\p{N}_])(' + escaped + ')(?=$|[^\\p{L}\\p{N}_])', 'giu');
-      if (pattern.test(protectedText)) {
-        pattern.lastIndex = 0;
-        protectedText = protectedText.replace(pattern, (match, prefix) => {
-          replacements.push({ token, name });
-          return prefix + token;
-        });
-      }
+    const alternatives = PROTECTED_NAMES.slice().sort((a, b) => b.length - a.length);
+    const pattern = new RegExp('(^|[^\\p{L}\\p{N}_])(' + alternatives.join('|') + ')(?=$|[^\\p{L}\\p{N}_])', 'giu');
+    const protectedText = text.replace(pattern, (match, prefix, original) => {
+      const token = 'ZXQNAME' + String(replacements.length).padStart(4, '0') + 'QXZ';
+      replacements.push({ token, original });
+      return prefix + token;
     });
     return {
       text: protectedText,
       restore(translated) {
         let result = translated;
-        replacements.forEach(({ token, name }) => {
-          result = result.replace(new RegExp(token, 'gi'), name);
+        replacements.forEach(({ token, original }) => {
+          result = result.replace(new RegExp(token, 'g'), original);
         });
         return result;
       }
@@ -131,7 +130,7 @@
 
   function makeJobId(file, source, target) {
     // Resume is offered for the same filename, size, modification time and language pair.
-    return [file.name, file.size, file.lastModified, source, target, 'names-v2'].join('|');
+    return [file.name, file.size, file.lastModified, source, target, 'names-v3'].join('|');
   }
 
   async function readBook(file) {
