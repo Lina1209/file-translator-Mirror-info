@@ -16,7 +16,9 @@
   let translatedName = 'translated-book.txt';
 
   const MAX_FILE_BYTES = 100 * 1024 * 1024;
-  const CHUNK_SIZE = 3200;
+  const CHUNK_SIZE = 2200;
+  const DB_NAME = 'mirror_info_translation';
+  const DB_VERSION = 1;
   const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
   function setStatus(message, isError = false) {
@@ -51,12 +53,50 @@
   }
 
   function makeTranslationParts(text) {
-    // Preserve paragraph breaks and join translated chunks in their original order.
-    const parts = text.split(/(\n{2,})/);
-    return parts.flatMap((part, index) => {
+    const paragraphs = text.split(/(\n{2,})/);
+    return paragraphs.flatMap((part, index) => {
       if (!part || /^\n+$/.test(part)) return [part];
       return splitLongText(part).map((chunk, chunkIndex) => ({ text: chunk, key: index + ':' + chunkIndex }));
     });
+  }
+
+  function openTranslationDB() {
+    return new Promise((resolve, reject) => {
+      if (!('indexedDB' in window)) {
+        reject(new Error('В этом браузере недоступно локальное сохранение прогресса. Попробуйте Chrome.'));
+        return;
+      }
+      const request = indexedDB.open(DB_NAME, DB_VERSION);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains('chunks')) db.createObjectStore('chunks', { keyPath: 'key' });
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error || new Error('Не удалось открыть хранилище прогресса.'));
+    });
+  }
+
+  async function getSavedChunk(db, key) {
+    return new Promise((resolve, reject) => {
+      const request = db.transaction('chunks', 'readonly').objectStore('chunks').get(key);
+      request.onsuccess = () => resolve(request.result?.text);
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  async function saveChunk(db, key, text) {
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('chunks', 'readwrite');
+      tx.objectStore('chunks').put({ key, text, savedAt: Date.now() });
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error || new Error('Не удалось сохранить часть перевода.'));
+      tx.onabort = () => reject(tx.error || new Error('Сохранение перевода было прервано.'));
+    });
+  }
+
+  function makeJobId(file, source, target) {
+    // Resume is offered for the same filename, size, modification time and language pair.
+    return [file.name, file.size, file.lastModified, source, target].join('|');
   }
 
   async function readBook(file) {
@@ -143,13 +183,16 @@
 
   async function translateChunk(text, source, target) {
     let lastError;
-    for (let attempt = 0; attempt < 4; attempt++) {
+    for (let attempt = 0; attempt < 6; attempt++) {
       try {
         if (!window.AppAPI || typeof AppAPI.translate !== 'function') throw new Error('Модуль Google Translate не загрузился.');
         return await AppAPI.translate(text, source, target);
       } catch (error) {
         lastError = error;
-        if (attempt < 3) await sleep(700 * (attempt + 1));
+        if (attempt === 5) break;
+        const retryDelay = Math.min(30000, 1200 * Math.pow(2, attempt)) + Math.floor(Math.random() * 500);
+        setStatus('Google временно не отвечает. Повторяю запрос через ' + Math.ceil(retryDelay / 1000) + ' сек. (' + (attempt + 1) + '/5)…');
+        await sleep(retryDelay);
       }
     }
     throw lastError || new Error('Перевод не выполнен.');
@@ -173,7 +216,7 @@
     }
     $('fileMeta').textContent = selectedFile.name + ' · ' + (selectedFile.size / 1024 / 1024).toFixed(2) + ' МБ';
     translateBtn.disabled = false;
-    setStatus('Файл выбран. Можно начинать перевод.');
+    setStatus('Файл выбран. Можно начинать перевод. Если перевод прервётся, выберите тот же файл и нажмите кнопку ещё раз — сохранённые части будут пропущены.');
   });
 
   const drop = document.querySelector('.drop');
@@ -202,38 +245,55 @@
     resultCard.hidden = true;
     progressArea.hidden = false;
     setStatus('Подготавливаю книгу…');
+    let db;
     try {
+      const source = $('sourceLang').value;
+      const target = $('targetLang').value;
+      const jobId = makeJobId(selectedFile, source, target);
+      db = await openTranslationDB();
       const book = await readBook(selectedFile);
       const text = cleanText(book.text);
       if (!text) throw new Error('Не удалось извлечь текст из выбранной книги.');
       const parts = makeTranslationParts(text);
-      const total = parts.filter(part => typeof part === 'object').length;
+      const translatable = parts.filter(part => typeof part === 'object');
+      const total = translatable.length;
       let completed = 0;
       let output = '';
-      const source = $('sourceLang').value;
-      const target = $('targetLang').value;
-      for (const part of parts) {
+      let skipped = 0;
+
+      for (let i = 0; i < parts.length; i++) {
+        const part = parts[i];
         if (typeof part === 'string') {
           output += part;
           continue;
         }
-        const translated = await translateChunk(part.text, source, target);
+        const key = jobId + ':' + i;
+        let translated = await getSavedChunk(db, key);
+        if (typeof translated === 'string') {
+          skipped++;
+        } else {
+          translated = await translateChunk(part.text, source, target);
+          if (!translated || !translated.trim()) throw new Error('Google вернул пустой перевод для части ' + (completed + 1) + '. Повторите запуск — остальные части сохранятся.');
+          await saveChunk(db, key, translated);
+        }
         output += translated;
         completed++;
-        setProgress(completed, total, 'Перевожу книгу: часть ' + completed + ' из ' + total);
-        if (completed < total) await sleep(180);
+        setProgress(completed, total, 'Перевожу книгу: часть ' + completed + ' из ' + total + (skipped ? ' · восстановлено ' + skipped : ''));
+        if (completed < total && !skipped) await sleep(450);
       }
+
       translatedText = output;
       translatedName = (book.title || 'book').replace(/[\\/:*?"<>|]+/g, '_') + '_' + target + '.txt';
       resultText.textContent = translatedText;
-      resultMeta.textContent = 'Готово · ' + translatedText.length.toLocaleString('ru-RU') + ' символов · ' + total + ' частей';
+      resultMeta.textContent = 'Готово · ' + translatedText.length.toLocaleString('ru-RU') + ' символов · ' + total + ' частей' + (skipped ? ' · восстановлено из сохранения: ' + skipped : '');
       resultCard.hidden = false;
       setProgress(total, total, 'Перевод завершён');
       setStatus('Книга переведена. Проверьте результат и скачайте файл.');
     } catch (error) {
       console.error(error);
-      setStatus(error.message || 'Произошла ошибка при обработке книги.', true);
+      setStatus((error.message || 'Произошла ошибка при обработке книги.') + ' Уже переведённые части сохранены: выберите тот же файл и повторите запуск.', true);
     } finally {
+      if (db) db.close();
       translateBtn.disabled = !selectedFile;
     }
   });
