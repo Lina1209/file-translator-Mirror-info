@@ -56,10 +56,33 @@
     });
     return {
       text: protectedText,
-      restore(translated) {
+      restore(translated, targetLang) {
         let result = translated;
+        // Keep character names intact for Cyrillic target languages, but use
+        // established Latin-script forms in Turkish so Russian names do not
+        // remain embedded in an otherwise Turkish translation.
+        const turkishNames = {
+          'Антон Павлович Чехов': 'Anton Pavloviç Çehov',
+          'Антон Чехов': 'Anton Çehov',
+          'Чехов': 'Çehov',
+          'Порфирий': 'Porfiri',
+          'Михаил': 'Mihail',
+          'Миша': 'Mişa',
+          'Луиза': 'Luiza',
+          'Ванзенбах': 'Vanzenbah',
+          'Натанаэль': 'Natanael',
+          'Натанаил': 'Natanail',
+          'Нафаня': 'Nafanya',
+          'Герострат': 'Herostrat',
+          'Эфиальт': 'Efialt',
+          'Николаевская': 'Nikolayevskaya',
+          'Станислав': 'Stanislav'
+        };
         replacements.forEach(({ token, original }) => {
-          result = result.replace(new RegExp(token, 'g'), original);
+          const replacement = targetLang === 'tr'
+            ? (turkishNames[original] || original)
+            : original;
+          result = result.replace(new RegExp(token, 'g'), replacement);
         });
         return result;
       }
@@ -241,7 +264,7 @@
         if (!window.AppAPI || typeof AppAPI.translate !== 'function') throw new Error('Модуль Google Translate не загрузился.');
         const protectedText = protectProperNames(text);
         const translated = await AppAPI.translate(protectedText.text, source, target);
-        return protectedText.restore(translated);
+        return protectedText.restore(translated, target);
       } catch (error) {
         lastError = error;
         if (attempt === 5) break;
