@@ -1,33 +1,37 @@
-# File Translator / Mirror Info
+# Mirror Info — переводчик книг
 
-A polished static web app for text processing and file output.
+Веб-приложение для извлечения текста из электронных книг и перевода большими фрагментами.
 
-## New in version 2
-- improved dark UI
-- more text transformation tools
-- live statistics for characters, words, and lines
-- copy/download output
-- better metadata display for uploaded files
+## Поддерживаемые форматы
+- PDF с текстовым слоем (сканы требуют OCR)
+- EPUB
+- DOCX
+- FB2
+- TXT и Markdown
 
-## Run locally
-Open `index.html` directly in a browser, or use:
+## Возможности
+- загрузка книги через выбор файла или перетаскивание;
+- извлечение текста в браузере;
+- перевод небольшими последовательными частями через открытый веб-интерфейс Google Translate;
+- прогресс обработки и повтор запросов при временных ошибках;
+- скачивание результата в TXT;
+- отдельная читалка с библиотекой книг, хранящейся в IndexedDB.
+
+## Важно о переводе
+Сейчас используется неофициальный публичный веб-интерфейс Google Translate без API-ключа. Он может ограничивать частые запросы, поэтому гарантировать обработку очень больших объёмов нельзя. Для стабильной промышленной работы нужен официальный API через серверную функцию с ключом в переменных окружения. Ключ нельзя помещать в клиентский JavaScript.
+
+Текущий экспорт — текстовый TXT. Исходная вёрстка PDF/EPUB/DOCX пока не сохраняется.
+
+## Страницы
+- `index.html` — переводчик книг
+- `book.html` — читалка и книжная полка
+- `text-tools.html` — прежние инструменты обработки текста
+
+## Запуск
+Откройте проект через любой статический веб-сервер или GitHub Pages. Для локального запуска:
 
 ```bash
 python -m http.server 8000
 ```
 
-Then visit http://localhost:8000
-
-## Included features
-- upload text files
-- view file info
-- mirror text
-- reverse words and lines
-- uppercase/lowercase/title case
-- remove duplicate lines and extra spaces
-- copy or download the result
-
-## Files
-- `index.html` — app layout
-- `styles.css` — visual design
-- `app.js` — application logic
+Затем откройте http://localhost:8000

@@ -1,8 +1,10 @@
 /* Mirror-info PWA service worker */
-const CACHE = 'mirror-info-v1';
+const CACHE = 'mirror-info-v2';
 const ASSETS = [
   './',
   './index.html',
+  './text-tools.html',
+  './translator.js',
   './book.html',
   './account.html',
   './admin.html',
