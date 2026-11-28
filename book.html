@@ -635,6 +635,21 @@
         </div>
 
         <div class="setting-group">
+            <span class="setting-label">Язык чтения вслух</span>
+            <select id="ttsLanguage" class="t-btn" style="width:100%; justify-content:flex-start;">
+                <option value="auto">Автоматически определить</option>
+                <option value="ru-RU">Русский</option>
+                <option value="kk-KZ">Қазақша</option>
+                <option value="tr-TR">Türецкий</option>
+                <option value="en-US">English</option>
+                <option value="de-DE">Deutsch</option>
+                <option value="fr-FR">Français</option>
+                <option value="es-ES">Español</option>
+            </select>
+            <small style="display:block;color:var(--page-muted);margin-top:6px;">Если язык определён неверно, выберите его вручную.</small>
+        </div>
+
+        <div class="setting-group">
             <span class="setting-label">Дополнительно</span>
             <button type="button" class="t-btn" id="toggleSoundSetting"><i class="fa-solid fa-music"></i> Звук перелистывания: Вкл</button>
         </div>
@@ -719,8 +734,32 @@
                 font: prefs.font || "'Georgia', 'Lora', serif",
                 fontSize: prefs.fontSize || 15,
                 singlePage: prefs.singlePage !== undefined ? prefs.singlePage : (window.innerWidth <= 860),
-                sound: prefs.sound !== undefined ? prefs.sound : true
+                sound: prefs.sound !== undefined ? prefs.sound : true,
+                ttsLang: prefs.ttsLang || 'auto'
             };
+            $('#ttsLanguage').val(prefs.ttsLang);
+
+            function detectSpeechLanguage(text) {
+                if (/[ӘәҒғҚқҢңӨөҰұҮүҺһІі]/.test(text)) return 'kk-KZ';
+                if (/[ÇçĞğİıÖöŞşÜü]/.test(text)) return 'tr-TR';
+
+                const sample = text.toLowerCase();
+                const kazakhWords = (sample.match(/\b(және|үшін|бұл|сол|мен|сіз|қазақ|болып|еді)\b/g) || []).length;
+                if (kazakhWords >= 2) return 'kk-KZ';
+
+                const turkishWords = (sample.match(/\b(ve|bir|bu|için|değil|çok|olan|ile|ama)\b/g) || []).length;
+                if (turkishWords >= 2) return 'tr-TR';
+
+                if (/[А-Яа-яЁё]/.test(text)) return 'ru-RU';
+                if (/[A-Za-z]/.test(text)) return 'en-US';
+                return 'ru-RU';
+            }
+
+            $('#ttsLanguage').on('change', function () {
+                prefs.ttsLang = $(this).val() || 'auto';
+                localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+                if (isSpeaking) stopSpeech();
+            });
 
             const defaultBooks = [
                 {
@@ -990,7 +1029,12 @@
                 if (!textToRead) return alert('Откройте текстовую страницу книги для чтения вслух.');
 
                 const utterance = new SpeechSynthesisUtterance(textToRead);
-                utterance.lang = 'ru-RU';
+                const selectedLang = prefs.ttsLang === 'auto' ? detectSpeechLanguage(textToRead) : prefs.ttsLang;
+                utterance.lang = selectedLang;
+                const matchingVoice = window.speechSynthesis.getVoices().find(voice =>
+                    voice.lang && voice.lang.toLowerCase() === selectedLang.toLowerCase()
+                );
+                if (matchingVoice) utterance.voice = matchingVoice;
                 utterance.onend = () => stopSpeech();
                 isSpeaking = true;
                 $('#ttsLabel').text('Остановить');
