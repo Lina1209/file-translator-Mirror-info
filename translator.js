@@ -89,6 +89,32 @@
     };
   }
 
+  function normalizeTargetNames(text, targetLang) {
+    if (targetLang !== 'tr') return text;
+    const names = {
+      'Антон Павлович Чехов': 'Anton Pavloviç Çehov',
+      'Антон Чехов': 'Anton Çehov',
+      'Чехов': 'Çehov',
+      'Порфирий': 'Porfiri',
+      'Михаил': 'Mihail',
+      'Миша': 'Mişa',
+      'Луиза': 'Luiza',
+      'Ванзенбах': 'Vanzenbah',
+      'Натанаэль': 'Natanael',
+      'Натанаил': 'Natanail',
+      'Нафаня': 'Nafanya',
+      'Герострат': 'Herostrat',
+      'Эфиальт': 'Efialt',
+      'Николаевская': 'Nikolayevskaya',
+      'Станислав': 'Stanislav'
+    };
+    let result = text;
+    Object.entries(names).sort((a, b) => b[0].length - a[0].length).forEach(([source, target]) => {
+      result = result.split(source).join(target);
+    });
+    return result;
+  }
+
   function splitLongText(text, max = CHUNK_SIZE) {
     const chunks = [];
     let rest = text;
@@ -172,7 +198,7 @@
       }
       fingerprint = (hash >>> 0).toString(16);
     }
-    return [file.name, file.size, file.lastModified, source, target, fingerprint, 'content-hash-v5'].join('|');
+    return [file.name, file.size, file.lastModified, source, target, fingerprint, 'content-hash-v6'].join('|');
   }
 
   async function readBook(file) {
@@ -362,7 +388,9 @@
         if (completed < total && wasTranslatedNow) await sleep(450);
       }
 
-      translatedText = output;
+      // Apply target-script name normalization to both fresh and restored chunks.
+      // This also prevents old cached fragments from bypassing the target-language rule.
+      translatedText = normalizeTargetNames(output, target);
       translatedName = (book.title || 'book').replace(/[\\/:*?"<>|]+/g, '_') + '_' + target + '.txt';
       resultText.textContent = translatedText;
       resultMeta.textContent = 'Готово · ' + translatedText.length.toLocaleString('ru-RU') + ' символов · ' + total + ' частей' + (skipped ? ' · восстановлено из сохранения: ' + skipped : '');
