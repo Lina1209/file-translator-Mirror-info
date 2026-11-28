@@ -269,17 +269,19 @@
         }
         const key = jobId + ':' + i;
         let translated = await getSavedChunk(db, key);
+        let wasTranslatedNow = false;
         if (typeof translated === 'string') {
           skipped++;
         } else {
           translated = await translateChunk(part.text, source, target);
           if (!translated || !translated.trim()) throw new Error('Google вернул пустой перевод для части ' + (completed + 1) + '. Повторите запуск — остальные части сохранятся.');
           await saveChunk(db, key, translated);
+          wasTranslatedNow = true;
         }
         output += translated;
         completed++;
         setProgress(completed, total, 'Перевожу книгу: часть ' + completed + ' из ' + total + (skipped ? ' · восстановлено ' + skipped : ''));
-        if (completed < total && !skipped) await sleep(450);
+        if (completed < total && wasTranslatedNow) await sleep(450);
       }
 
       translatedText = output;
