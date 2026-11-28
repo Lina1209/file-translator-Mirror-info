@@ -50,7 +50,7 @@
     let protectedText = text;
     PROTECTED_NAMES.forEach((name, index) => {
       const token = 'ZXQNAME' + String(index).padStart(3, '0') + 'QXZ';
-      const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\  function splitLongText(text, max = CHUNK_SIZE) {');
+      const escaped = name;
       const pattern = new RegExp('(^|[^\\p{L}\\p{N}_])(' + escaped + ')(?=$|[^\\p{L}\\p{N}_])', 'giu');
       if (pattern.test(protectedText)) {
         pattern.lastIndex = 0;
