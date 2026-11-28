@@ -748,17 +748,74 @@
                 }
             ];
 
-            function getShelf() {
-                const saved = JSON.parse(localStorage.getItem(SHELF_KEY) || 'null');
-                return (saved && saved.length) ? saved : defaultBooks;
+            // Книги храним в IndexedDB: localStorage ограничен несколькими мегабайтами
+            // и ломался на больших PDF/EPUB из-за QuotaExceededError.
+            const SHELF_DB = 'mirror_reader_library';
+            const SHELF_STORE = 'books';
+
+            function openShelfDb() {
+                return new Promise((resolve, reject) => {
+                    if (!('indexedDB' in window)) {
+                        reject(new Error('Браузер не поддерживает IndexedDB для хранения больших книг.'));
+                        return;
+                    }
+                    const request = indexedDB.open(SHELF_DB, 1);
+                    request.onupgradeneeded = () => {
+                        const db = request.result;
+                        if (!db.objectStoreNames.contains(SHELF_STORE)) {
+                            db.createObjectStore(SHELF_STORE, { keyPath: 'id' });
+                        }
+                    };
+                    request.onsuccess = () => resolve(request.result);
+                    request.onerror = () => reject(request.error || new Error('Не удалось открыть хранилище книг.'));
+                });
             }
 
-            function saveShelf(books) {
-                localStorage.setItem(SHELF_KEY, JSON.stringify(books));
+            async function getShelf() {
+                const db = await openShelfDb();
+                const stored = await new Promise((resolve, reject) => {
+                    const tx = db.transaction(SHELF_STORE, 'readonly');
+                    const req = tx.objectStore(SHELF_STORE).getAll();
+                    req.onsuccess = () => resolve(req.result || []);
+                    req.onerror = () => reject(req.error);
+                });
+                db.close();
+                if (stored.length) {
+                    const welcome = defaultBooks[0];
+                    return stored.some(book => book.id === welcome.id) ? stored : [welcome, ...stored];
+                }
+
+                // Однократно переносим старую полку из localStorage в IndexedDB.
+                let legacy = [];
+                try { legacy = JSON.parse(localStorage.getItem(SHELF_KEY) || '[]'); } catch (e) {}
+                const migrated = Array.isArray(legacy) && legacy.length ? legacy : defaultBooks;
+                await saveShelf(migrated);
+                try { localStorage.removeItem(SHELF_KEY); } catch (e) {}
+                return migrated;
             }
 
-            let shelf = getShelf();
-            let currentBook = shelf[0] || defaultBooks[0];
+            async function saveShelf(books) {
+                const db = await openShelfDb();
+                await new Promise((resolve, reject) => {
+                    const tx = db.transaction(SHELF_STORE, 'readwrite');
+                    const store = tx.objectStore(SHELF_STORE);
+                    store.clear();
+                    books.forEach(book => store.put(book));
+                    tx.oncomplete = resolve;
+                    tx.onerror = () => reject(tx.error || new Error('Не удалось сохранить книгу в библиотеке.'));
+                    tx.onabort = () => reject(tx.error || new Error('Сохранение книги было прервано.'));
+                });
+                db.close();
+            }
+
+            let shelf = [];
+            let currentBook = defaultBooks[0];
+
+            async function initializeShelf() {
+                shelf = await getShelf();
+                currentBook = shelf[0] || defaultBooks[0];
+                renderBook(currentBook);
+            }
             let isSpeaking = false;
 
             function savePrefs() {
@@ -972,8 +1029,10 @@
                 e.stopPropagation();
                 const id = $(this).data('del-book');
                 shelf = shelf.filter(b => b.id !== id);
-                saveShelf(shelf);
-                renderShelf();
+                saveShelf(shelf).then(renderShelf).catch(err => {
+                    console.error(err);
+                    alert('Не удалось обновить книжную полку: ' + (err.message || 'ошибка хранилища'));
+                });
             });
 
             // Загрузка файлов на полку
@@ -993,9 +1052,14 @@
                         alert(`Не удалось прочитать файл «${file.name}»: ${err.message || 'ошибка'}`);
                     }
                 }
-                saveShelf(shelf);
-                renderShelf();
-                if (lastParsed) renderBook(lastParsed, 1);
+                try {
+                    await saveShelf(shelf);
+                    renderShelf();
+                    if (lastParsed) renderBook(lastParsed, 1);
+                } catch (storageError) {
+                    console.error(storageError);
+                    alert('Книга прочитана, но не удалось сохранить её на полку. Освободите место в браузере и попробуйте ещё раз. ' + (storageError.message || ''));
+                }
                 e.target.value = '';
             });
 
@@ -1571,7 +1635,13 @@
 
             // Старт
             applyPrefs();
-            renderBook(currentBook);
+            initializeShelf().catch(err => {
+                console.error(err);
+                shelf = [...defaultBooks];
+                currentBook = defaultBooks[0];
+                renderBook(currentBook);
+                alert('Не удалось открыть книжную полку: ' + (err.message || 'ошибка хранилища'));
+            });
         });
     </script>
 
