@@ -221,7 +221,9 @@
     for (let attempt = 0; attempt < 6; attempt++) {
       try {
         if (!window.AppAPI || typeof AppAPI.translate !== 'function') throw new Error('Модуль Google Translate не загрузился.');
-        const protectedText = protectProperNames(text);\n        const translated = await AppAPI.translate(protectedText.text, source, target);\n        return protectedText.restore(translated);
+        const protectedText = protectProperNames(text);
+        const translated = await AppAPI.translate(protectedText.text, source, target);
+        return protectedText.restore(translated);
       } catch (error) {
         lastError = error;
         if (attempt === 5) break;
