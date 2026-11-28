@@ -115,6 +115,19 @@
     return result;
   }
 
+  // A script-level check can catch untranslated Cyrillic fragments in Latin-script
+  // targets. It cannot judge meaning, grammar, or literary quality.
+  function inspectTranslationScript(text, targetLang) {
+    const latinTargets = new Set(['en', 'de', 'fr', 'es', 'it', 'tr', 'pl']);
+    if (!latinTargets.has(targetLang)) {
+      return { checked: false, count: 0, examples: [] };
+    }
+    const words = String(text || '').match(/[\\p{L}\\p{M}]+/gu) || [];
+    const cyrillicWords = words.filter(word => /[\\u0400-\\u04FF]/u.test(word));
+    const uniqueExamples = [...new Set(cyrillicWords)].slice(0, 8);
+    return { checked: true, count: cyrillicWords.length, examples: uniqueExamples };
+  }
+
   function splitLongText(text, max = CHUNK_SIZE) {
     const chunks = [];
     let rest = text;
@@ -394,6 +407,18 @@
       translatedName = (book.title || 'book').replace(/[\\/:*?"<>|]+/g, '_') + '_' + target + '.txt';
       resultText.textContent = translatedText;
       resultMeta.textContent = 'Готово · ' + translatedText.length.toLocaleString('ru-RU') + ' символов · ' + total + ' частей' + (skipped ? ' · восстановлено из сохранения: ' + skipped : '');
+      const scriptAudit = inspectTranslationScript(translatedText, target);
+      const warning = $('resultWarning');
+      if (scriptAudit.checked && scriptAudit.count > 0) {
+        warning.hidden = false;
+        warning.textContent = 'Проверка заметила ' + scriptAudit.count + ' слов с кириллицей в переводе на латинице. Возможно, часть текста осталась непереведённой. Примеры: ' + scriptAudit.examples.join(', ') + '. Это автоматическая проверка букв, а не оценка правильности смысла или грамматики.';
+      } else if (scriptAudit.checked) {
+        warning.hidden = false;
+        warning.textContent = 'Проверка букв пройдена: кириллические фрагменты не обнаружены. Это не гарантирует правильность смысла и грамматики.';
+      } else {
+        warning.hidden = true;
+        warning.textContent = '';
+      }
       resultCard.hidden = false;
       setProgress(total, total, 'Перевод завершён');
       setStatus('Книга переведена. Проверьте результат и скачайте файл.');
