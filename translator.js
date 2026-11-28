@@ -75,10 +75,20 @@
     const chunks = [];
     let rest = text;
     while (rest.length > max) {
-      let cut = rest.lastIndexOf('\n', max);
+      // Prefer a complete sentence boundary so translation chunks retain context.
+      // Closing quotation marks and brackets stay with the sentence.
+      const sentenceEnd = /[.!?…]["'»”’)]*\s/g;
+      let match;
+      let sentenceCut = -1;
+      while ((match = sentenceEnd.exec(rest)) !== null) {
+        const end = match.index + match[0].length;
+        if (end > max) break;
+        sentenceCut = end;
+      }
+
+      let cut = sentenceCut >= max * 0.55 ? sentenceCut : rest.lastIndexOf('\n', max);
       if (cut < max * 0.55) cut = rest.lastIndexOf(' ', max);
       if (cut < max * 0.55) cut = max;
-      else cut += 1;
       chunks.push(rest.slice(0, cut));
       rest = rest.slice(cut);
     }
@@ -130,7 +140,7 @@
 
   function makeJobId(file, source, target) {
     // Resume is offered for the same filename, size, modification time and language pair.
-    return [file.name, file.size, file.lastModified, source, target, 'names-v3'].join('|');
+    return [file.name, file.size, file.lastModified, source, target, 'sentence-boundaries-v4'].join('|');
   }
 
   async function readBook(file) {
