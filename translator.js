@@ -37,6 +37,41 @@
     return String(text || '').replace(/\u0000/g, '').replace(/\r\n?/g, '\n').replace(/[\t\u00a0]+/g, ' ').replace(/\n{4,}/g, '\n\n\n').trim();
   }
 
+  // Keep known proper names intact: machine translation often treats character names as ordinary words.
+  // Versioned job IDs below ensure old cached translations are not reused after this behavior changes.
+  const PROTECTED_NAMES = [
+    'Антон Павлович Чехов', 'Антон Чехов', 'Чехов', 'Порфирий', 'Михаил',
+    'Миша', 'Луиза', 'Ванзенбах', 'Натанаэль', 'Натанаил', 'Нафаня',
+    'Герострат', 'Эфиальт', 'Николаевская', 'Станислав'
+  ];
+
+  function protectProperNames(text) {
+    const replacements = [];
+    let protectedText = text;
+    PROTECTED_NAMES.forEach((name, index) => {
+      const token = 'ZXQNAME' + String(index).padStart(3, '0') + 'QXZ';
+      const escaped = name;
+      const pattern = new RegExp('(^|[^\\p{L}\\p{N}_])(' + escaped + ')(?=$|[^\\p{L}\\p{N}_])', 'giu');
+      if (pattern.test(protectedText)) {
+        pattern.lastIndex = 0;
+        protectedText = protectedText.replace(pattern, (match, prefix) => {
+          replacements.push({ token, name });
+          return prefix + token;
+        });
+      }
+    });
+    return {
+      text: protectedText,
+      restore(translated) {
+        let result = translated;
+        replacements.forEach(({ token, name }) => {
+          result = result.replace(new RegExp(token, 'gi'), name);
+        });
+        return result;
+      }
+    };
+  }
+
   function splitLongText(text, max = CHUNK_SIZE) {
     const chunks = [];
     let rest = text;
@@ -96,7 +131,7 @@
 
   function makeJobId(file, source, target) {
     // Resume is offered for the same filename, size, modification time and language pair.
-    return [file.name, file.size, file.lastModified, source, target].join('|');
+    return [file.name, file.size, file.lastModified, source, target, 'names-v2'].join('|');
   }
 
   async function readBook(file) {
@@ -186,7 +221,9 @@
     for (let attempt = 0; attempt < 6; attempt++) {
       try {
         if (!window.AppAPI || typeof AppAPI.translate !== 'function') throw new Error('Модуль Google Translate не загрузился.');
-        return await AppAPI.translate(text, source, target);
+        const protectedText = protectProperNames(text);
+        const translated = await AppAPI.translate(protectedText.text, source, target);
+        return protectedText.restore(translated);
       } catch (error) {
         lastError = error;
         if (attempt === 5) break;
