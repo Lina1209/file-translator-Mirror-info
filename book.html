@@ -1317,8 +1317,8 @@
                         const y = item.transform ? item.transform[5] : null;
                         if (pageText) {
                             if (item.hasEOL || (y !== null && previousY !== null && Math.abs(y - previousY) > 3)) {
-                                pageText += '\\n';
-                            } else if (!/[\\s([{«„]$/.test(pageText) && !/^[,.;:!?%)\\]}»”’]/.test(part)) {
+                                pageText += '\n';
+                            } else if (!/[\s([{«„]$/.test(pageText) && !/^[,.;:!?%)\]}»”’]/.test(part)) {
                                 pageText += ' ';
                             }
                         }
