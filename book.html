@@ -1082,47 +1082,57 @@
             // Загрузка файлов на полку
             $('#uploadToShelfBtn').on('click', () => $('#shelfFileInput').click());
             $('#shelfFileInput').on('change', async function (e) {
-                const files = Array.from(e.target.files || []);
+                const input = e.target;
+                const files = Array.from(input.files || []);
                 if (!files.length) return;
+
+                const originalShelf = shelf.slice();
+                const imported = [];
                 let lastParsed = null;
-                for (const file of files) {
-                    try {
-                        const parsed = await parseAnyFile(file);
-                        parsed.id = 'book_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
-                        shelf.unshift(parsed);
-                        lastParsed = parsed;
-                    } catch (err) {
-                        console.error(err);
-                        alert(`Не удалось прочитать файл «${file.name}»: ${err.message || 'ошибка'}`);
-                    }
-                }
+
                 try {
-                    await saveShelf(shelf);
+                    for (const file of files) {
+                        try {
+                            const parsed = await parseAnyFile(file);
+                            parsed.id = 'book_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+                            imported.push(parsed);
+                            lastParsed = parsed;
+                        } catch (err) {
+                            console.error('Ошибка загрузки книги:', file.name, err);
+                            alert(`Не удалось прочитать файл «${file.name}»: ${err.message || 'ошибка формата'}`);
+                        }
+                    }
+
+                    if (!imported.length) return;
+                    shelf = [...imported, ...originalShelf];
+                    try {
+                        await saveShelf(shelf);
+                    } catch (storageError) {
+                        shelf = originalShelf;
+                        renderShelf();
+                        throw new Error('Книги не добавлены: не удалось сохранить их в памяти браузера. Проверьте свободное место и разрешения сайта. ' + (storageError.message || ''));
+                    }
+
                     renderShelf();
                     if (lastParsed) renderBook(lastParsed, 1);
-                } catch (storageError) {
-                    console.error(storageError);
-                    alert('Книга прочитана, но не удалось сохранить её на полку. Освободите место в браузере и попробуйте ещё раз. ' + (storageError.message || ''));
+                } catch (err) {
+                    console.error(err);
+                    alert(err.message || 'Не удалось сохранить книги на полку.');
+                } finally {
+                    input.value = '';
                 }
-                e.target.value = '';
             });
 
             async function parseAnyFile(file) {
+                if (!file || !file.name) throw new Error('Не удалось определить имя файла.');
+                if (!file.size) throw new Error('Файл пустой.');
                 const name = file.name.toLowerCase();
-                if (name.endsWith('.fb2')) {
-                    return parseFb2(file.name, await file.text());
-                }
-                if (name.endsWith('.epub')) {
-                    return await parseEpub(file);
-                }
-                if (name.endsWith('.docx')) {
-                    return await parseDocx(file);
-                }
-                if (name.endsWith('.pdf')) {
-                    return await parsePdf(file);
-                }
-                // txt, md и прочее
-                return parseTxt(file.name, await file.text());
+                if (name.endsWith('.fb2')) return parseFb2(file.name, await file.text());
+                if (name.endsWith('.epub')) return parseEpub(file);
+                if (name.endsWith('.docx')) return parseDocx(file);
+                if (name.endsWith('.pdf')) return parsePdf(file);
+                if (name.endsWith('.txt') || name.endsWith('.md')) return parseTxt(file.name, await file.text());
+                throw new Error('Формат не поддерживается. Выберите PDF, EPUB, FB2, DOCX, TXT или MD.');
             }
 
             function splitIntoChapters(text, fallbackTitle) {
@@ -1155,6 +1165,7 @@
 
             function parseFb2(filename, xml) {
                 const doc = new DOMParser().parseFromString(xml, 'text/xml');
+                if (doc.querySelector('parsererror')) throw new Error('Файл FB2 повреждён или содержит некорректный XML.');
                 const title = doc.querySelector('book-title')?.textContent || filename.replace(/\.fb2$/i, '');
                 const author = `${doc.querySelector('author first-name')?.textContent || ''} ${doc.querySelector('author last-name')?.textContent || ''}`.trim() || 'Автор не указан';
                 const desc = doc.querySelector('annotation')?.textContent.trim() || 'Электронная книга в формате FictionBook (FB2).';
@@ -1166,6 +1177,20 @@
                     })).filter(c => c.paragraphs.length)
                     : [{ heading: title, paragraphs: Array.from(doc.querySelectorAll('body p')).map(p => p.textContent.trim()).filter(Boolean) }];
                 return { title, author, description: desc, chapters };
+            }
+
+            function resolveEpubPath(baseDir, href) {
+                const cleanHref = String(href || '').split('#')[0].split('?')[0];
+                let decoded = cleanHref;
+                try { decoded = decodeURIComponent(cleanHref); } catch (e) {}
+                const parts = (baseDir + decoded).split('/');
+                const normalized = [];
+                parts.forEach(part => {
+                    if (!part || part === '.') return;
+                    if (part === '..') normalized.pop();
+                    else normalized.push(part);
+                });
+                return normalized.join('/');
             }
 
             async function parseEpub(file) {
@@ -1205,25 +1230,30 @@
                 for (let i = 0; i < spineIds.length; i++) {
                     const href = idToHref[spineIds[i]];
                     if (!href) continue;
-                    const fullPath = opfDir + href;
+                    const fullPath = resolveEpubPath(opfDir, href);
                     const entry = zip.file(fullPath) || zip.file(href);
                     if (!entry) continue;
                     const html = await entry.async('string');
                     const doc = new DOMParser().parseFromString(html, 'text/html');
-                    // убираем скрипты и стили
-                    doc.querySelectorAll('script, style, nav').forEach(el => el.remove());
+                    // Убираем служебные элементы и собираем текстовые блоки без вложенных дублей.
+                    doc.querySelectorAll('script, style, nav, head, svg, audio, video').forEach(el => el.remove());
                     const heading = doc.querySelector('h1, h2, title')?.textContent?.trim() || `Глава ${i + 1}`;
-                    const paragraphs = Array.from(doc.querySelectorAll('p, div'))
-                        .map(el => el.textContent.trim())
-                        .filter(t => t.length > 20);
-                    // если мало p — берём весь текст
-                    if (paragraphs.length < 2) {
-                        const bodyText = (doc.body?.textContent || '').trim();
-                        if (bodyText.length > 50) {
-                            chapters.push({ heading, paragraphs: bodyText.split(/\n+/).map(s => s.trim()).filter(Boolean) });
-                        }
-                    } else {
+                    const blockSelector = 'p, h1, h2, h3, h4, h5, h6, blockquote, li, pre';
+                    let blocks = Array.from(doc.body?.querySelectorAll(blockSelector) || []);
+                    if (!blocks.length) {
+                        blocks = Array.from(doc.body?.querySelectorAll('div') || [])
+                            .filter(el => !el.querySelector(blockSelector + ', div'));
+                    }
+                    const paragraphs = blocks
+                        .map(el => (el.textContent || '').replace(/\s+/g, ' ').trim())
+                        .filter(Boolean);
+                    if (paragraphs.length) {
                         chapters.push({ heading, paragraphs });
+                    } else {
+                        const bodyText = (doc.body?.textContent || '').replace(/\s+/g, ' ').trim();
+                        if (bodyText.length > 50) {
+                            chapters.push({ heading, paragraphs: [bodyText] });
+                        }
                     }
                 }
 
@@ -1279,7 +1309,23 @@
                 for (let i = 1; i <= pdf.numPages; i++) {
                     const page = await pdf.getPage(i);
                     const content = await page.getTextContent();
-                    const pageText = content.items.map(it => it.str).join(' ').replace(/\s+/g, ' ').trim();
+                    let pageText = '';
+                    let previousY = null;
+                    content.items.forEach(item => {
+                        const part = (item.str || '').trim();
+                        if (!part) return;
+                        const y = item.transform ? item.transform[5] : null;
+                        if (pageText) {
+                            if (item.hasEOL || (y !== null && previousY !== null && Math.abs(y - previousY) > 3)) {
+                                pageText += '\\n';
+                            } else if (!/[\\s([{«„]$/.test(pageText) && !/^[,.;:!?%)\\]}»”’]/.test(part)) {
+                                pageText += ' ';
+                            }
+                        }
+                        pageText += part;
+                        previousY = y;
+                    });
+                    pageText = pageText.replace(/[ \\t]+/g, ' ').replace(/ *\\n */g, '\\n').trim();
                     if (!pageText) continue;
                     buffer.push(pageText);
                     pageCount++;
