@@ -1,0 +1,61 @@
+name: Mirror Info Graphify map
+
+on:
+  push:
+    branches:
+      - integration/graphify-knowledge-map
+    paths:
+      - ".github/workflows/mirror-info-graphify.yml"
+      - "*.html"
+      - "*.js"
+      - "*.css"
+      - "*.json"
+      - ".graphifyignore"
+      - "README.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mirror-info-graphify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-code-graph:
+    name: Build Mirror Info code graph
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout isolated branch
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Install pinned Graphify with web/document parsers
+        run: uv tool install "graphifyy[web,sql]==0.9.124"
+
+      - name: Verify Graphify version
+        run: graphify --version
+
+      - name: Build deterministic code-only graph
+        run: graphify extract . --code-only
+
+      - name: Upload private pilot artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mirror-info-graphify-${{ github.sha }}
+          path: |
+            graphify-out/graph.json
+            graphify-out/graph.html
+            graphify-out/GRAPH_REPORT.md
+          if-no-files-found: warn
+          retention-days: 3
